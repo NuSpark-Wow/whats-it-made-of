@@ -483,6 +483,18 @@ button{font-family:inherit;cursor:pointer}
 .termrow .termadd.on{background:#a7e3b5;border-color:#3f7d4f;color:#1f3d2a}
 .termhint{font-size:13px !important;color:var(--soft);margin-top:4px !important}
 @media (prefers-reduced-motion:reduce){.digside.flash{animation:none}}
+
+.qbtn.on{background:var(--accent);border-color:var(--accent-d);color:#fff;font-weight:700}
+
+.dv .usedh{font-size:16px !important;color:var(--accent-d);margin:12px 0 8px !important}
+.usedgrid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.usedgrid.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media(max-width:640px){.usedgrid,.usedgrid.three{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.usedcard{text-align:left;background:#fff;border:1px solid var(--line);border-left:4px solid var(--sand);border-radius:10px;padding:9px 11px;color:var(--ink);min-height:44px;font-family:inherit}
+.usedcard:hover{border-color:var(--accent)}
+.usedcard b{display:block;font-size:15px;color:var(--accent-d)}
+.usedcard span{display:block;font-size:13.5px;line-height:1.4;color:#4a4f56;margin-top:2px}
+.usedhint{font-size:13px !important;color:var(--soft);margin:6px 0 0 !important}
 </style>
 <script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
 <script defer src="/_vercel/insights/script.js"></script>
@@ -687,6 +699,7 @@ function toast(msg){ const el = $("toast"); el.textContent = msg; el.classList.a
 
 // Option 2: pick a topic, then tap a starter question (6 at a time, "Show me 6 more" writes fresh ones)
 let topicSel = -1, ownText = "";
+let pickedQ = "";
 const OWN_EX = ["a stapler", "a Twinkie", "a hockey stick", "an iPhone", "a swimsuit", "a light switch", "Play-Doh", "a train track"];
 const qSets = {}, qIdx = {};   // topic key -> list of 6-question sets already shown
 function curKey(){ if (topicSel < 0) return ""; return TOPICS[topicSel][1].length ? TOPICS[topicSel][0] : (ownText ? "own:" + ownText.toLowerCase() : ""); }
@@ -744,7 +757,11 @@ function renderStarters(){
 function paintQs(key){
   const row = $("qrow"); if (!row || curKey() !== key) return; row.innerHTML = "";
   const set = (qSets[key] || [])[qIdx[key] || 0] || [];
-  set.forEach(q => { const b = document.createElement("button"); b.className = "qbtn"; b.textContent = q; b.onclick = () => { unlock(); viaMic = false; setDepth(chosenLevel); $("q").value = q; hideClar(); ask(); }; row.appendChild(b); });
+  set.forEach(q => { const b = document.createElement("button"); b.className = "qbtn" + (q === pickedQ ? " on" : ""); b.textContent = (q === pickedQ ? "✓ " : "") + q;
+    b.onclick = () => { if (busy) return; unlock(); viaMic = false; setDepth(chosenLevel); pickedQ = q;
+      row.querySelectorAll(".qbtn").forEach(x => { x.classList.remove("on"); x.textContent = x.textContent.replace(/^✓ /, ""); });
+      b.classList.add("on"); b.textContent = "✓ " + q; $("q").value = q; hideClar(); ask(q, "", { scroll: true }); };
+    row.appendChild(b); });
 }
 async function moreQs(key, label){
   const sets = qSets[key] || (qSets[key] = []);
@@ -2159,13 +2176,25 @@ function diveView(p){
   });
   if (d.how_made) { const hm = document.createElement("p"); const st = document.createElement("strong"); st.textContent = "How it's made: "; hm.appendChild(st); hm.appendChild(document.createTextNode(d.how_made)); out.appendChild(hm); }
   if (d.fun_fact) { const ff = document.createElement("p"); const st = document.createElement("strong"); st.textContent = "Wow fact: "; ff.appendChild(st); ff.appendChild(document.createTextNode(d.fun_fact)); out.appendChild(ff); }
+  if ((d.used_in || []).length) {
+    const uh = document.createElement("h4"); uh.className = "usedh"; uh.textContent = "Where else " + p.part + " is used"; out.appendChild(uh);
+    const ug = document.createElement("div"); ug.className = "usedgrid" + (d.used_in.length % 3 === 0 ? " three" : "");
+    d.used_in.forEach(u => { const c = document.createElement("button"); c.className = "usedcard"; c.title = "Take apart: " + u.thing;
+      const b = document.createElement("b"); b.textContent = u.thing; c.appendChild(b);
+      if (u.how) { const sp = document.createElement("span"); sp.textContent = u.how; c.appendChild(sp); }
+      c.onclick = () => { if (busy) return; unlock(); ask("What is " + withArticle(u.thing) + " made of?", "", { scroll: true }); };
+      ug.appendChild(c); });
+    out.appendChild(ug);
+    const hint = document.createElement("p"); hint.className = "usedhint"; hint.textContent = "Tap any one to take it apart."; out.appendChild(hint);
+  }
   const sub = document.createElement("div"); sub.className = "sub";
   if ((d.subparts || []).length) {
     const lab = document.createElement("span"); lab.style.cssText = "font-weight:700;font-size:14px"; lab.textContent = "Dig even deeper:"; sub.appendChild(lab);
     d.subparts.forEach(sp => { const c = document.createElement("button"); c.className = "chip"; const on = pickIdx(sp, p.item) >= 0; c.textContent = (on ? "✓ " : "+ ") + sp; c.onclick = () => { unlock(); togglePick(sp, "", p.item, p.part); }; sub.appendChild(c); });
   }
-  const full = document.createElement("button"); full.className = "chip"; full.textContent = "▶ Full lesson on the " + p.part;
-  full.onclick = () => { if (busy) return; unlock(); ask("What is the " + p.part + " of " + withArticle(p.item) + " made of?", "", { scroll: true }); };
+  const isMat = /material/i.test(p.mat || "");
+  const full = document.createElement("button"); full.className = "chip"; full.textContent = "▶ Full lesson on " + (isMat ? p.part.toLowerCase() : "the " + p.part);
+  full.onclick = () => { if (busy) return; unlock(); ask(isMat ? "What is " + p.part.toLowerCase() + " made of?" : "What is the " + p.part + " of " + withArticle(p.item) + " made of?", "", { scroll: true }); };
   sub.appendChild(full); out.appendChild(sub);
   return out;
 }
@@ -2174,7 +2203,7 @@ async function runDive(p){
   p.busy = true; p.err = ""; renderDives();
   let d = null;
   try {
-    const r = await fetch("/api/ask?part=partdive&v=1&depth=" + (chosenLevel === "full" ? "full" : "quick") + "&item=" + encodeURIComponent(p.item) + "&part=" + encodeURIComponent(p.part) + "&mat=" + encodeURIComponent(p.mat || "") + "&parent=" + encodeURIComponent(p.parent || ""));
+    const r = await fetch("/api/ask?part=partdive&v=2&depth=" + (chosenLevel === "full" ? "full" : "quick") + "&item=" + encodeURIComponent(p.item) + "&part=" + encodeURIComponent(p.part) + "&mat=" + encodeURIComponent(p.mat || "") + "&parent=" + encodeURIComponent(p.parent || ""));
     d = await r.json().catch(() => null);
     if (r.status === 402) d = null;
   } catch(e) {}
