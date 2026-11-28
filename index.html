@@ -435,6 +435,7 @@ button{font-family:inherit;cursor:pointer}
 .pbrow button.on{background:#e9b98f;color:#2b2f33;border-color:#e9b98f}
 .pbrow button.on small{color:#5a3b2c}
 .board svg text.tappart{cursor:pointer;text-decoration:underline;text-decoration-style:dotted}
+.board svg text.tappart:hover{fill:#ff9e7a !important}
 .board svg text.tappart.picked{fill:#a7e3b5 !important}
 /* Your Deeper Dives */
 .dives{margin-top:16px;border-left:4px solid var(--accent)}
@@ -542,7 +543,7 @@ button{font-family:inherit;cursor:pointer}
     <aside class="digside" id="digside" aria-label="Dig Into Later">
       <button class="dighead" id="digHead" aria-expanded="true"><span>🔍 Dig Into Later</span><b class="digcount" id="digCount">0</b></button>
       <div class="digbody" id="digBody">
-        <p class="digempty" id="digEmpty">Tap any part on the teardown, or a part button under the screen, to save it here. You'll break them down at the end.</p>
+        <p class="digempty" id="digEmpty">Tap any underlined name on the screen, or a button under the screen, to save it here. You'll break them down at the end.</p>
         <ul class="diglist" id="digList"></ul>
         <button class="digjump hide" id="digJump">Go to my deeper dives ⬇</button>
       </div>
@@ -555,9 +556,10 @@ button{font-family:inherit;cursor:pointer}
       <button data-v="3" disabled>Where it comes from</button>
     </div>
     <div class="partsbar hide" id="partsbar">
-      <div class="pbl">Tap a part to save it for a deeper dive:</div>
+      <div class="pbl" id="pbLabel">Tap a part to save it for a deeper dive:</div>
       <div class="pbrow" id="pbRow"></div>
     </div>
+
     <div class="tray">
       <div class="caption" id="caption">Pick something to take apart.</div>
       <div class="ctrls">
@@ -1058,6 +1060,7 @@ function addFig(f){
   g.querySelectorAll("text").forEach(el => el.addEventListener("click", () => { if (!speaking && !el.classList.contains("tappart")) sayShort(el.textContent); }));
   $("svg").appendChild(g); groups.push(g);
   if (groups.length === 1 && (f.view === 0 || f.view === undefined) && !f.skip) markParts(g);
+  if (groups.length === 2 && (f.view === 1 || f.view === undefined) && !f.skip) markMaterials(g);
   $("thinking").classList.remove("on");
   updateCtrls();
   const tab = document.querySelectorAll("#views button")[groups.length - 1];
@@ -1243,7 +1246,8 @@ async function ask(text, context, opts){
   // For a plain question the drawing starts right now, alongside the words, so the pictures are ready sooner.
   // Figures that arrive before the words are kept and shown once the lesson is on screen.
   let early = null;
-  if (!context && !opts.more && !opts.image) {
+  // The teardown waits for the words, so its part labels use the exact names the voice says (and can be tapped)
+  if (false) {
     early = { figs: [], live: null, n: 0 };
     early.p = streamBoard(question, "", { views: "0" }, "", f => { if (my !== reqId) return; if (early.live) early.live(f); else early.figs.push(f); })
       .then(n => { early.n = n; return n; }).catch(() => 0);
@@ -1368,6 +1372,7 @@ function render(opts){
     $("deepCard").classList.remove("hide");
   }
   renderCourse();
+  curMats = []; barMode = "parts";
   if (isLec) { curParts = Array.isArray(L.parts) ? L.parts.filter(p => p && p.name).slice(0, 8) : []; curItem = itemName(lastAsked, L.title); }
   else curParts = [];
   renderPartsBar(); renderPicks(); renderAI(isLec);
@@ -1588,6 +1593,7 @@ function tidyText(g){
 function showFigure(i){
   if (i < 0 || i >= groups.length) return;
   drawGroup(groups[i]); tidyText(groups[i]); shown = i + 1;
+  { const m = i === 1 ? "materials" : "parts"; if (m !== barMode && typeof renderPartsBar === "function") { barMode = m; renderPartsBar(); } }
   setCaption(i); if (lesson && lesson.type === "lecture") markSection(i); debugSync();
   if (explainFor && explainFor !== groups[i]) { $("explain").classList.add("hide"); explainFor = null; $("bExplain").textContent = "📖 Explain this picture"; }
   updateCtrls();
@@ -2007,13 +2013,35 @@ function findPart(txt){
   const t = nrm(txt); if (!t) return null;
   return curParts.find(p => { const n = nrm(p.name); return n && (t === n || (t.startsWith(n + " ") && t.length <= n.length + 26) || (t.length >= 4 && n.startsWith(t))); }) || null;
 }
+// a label the drawing named a little differently: match it by the material written under it
+function findByMat(txt, used){
+  const t = nrm(txt); if (t.length < 3) return null;
+  return curParts.find(p => !used.has(p.name) && p.material && (nrm(p.material) === t || nrm(p.material).startsWith(t + " ") || t.startsWith(nrm(p.material)))) || null;
+}
 function markParts(g){
   if (!curParts.length) return;
-  g.querySelectorAll("text").forEach(el => {
-    const p = findPart(el.textContent); if (!p) return;
+  const texts = [...g.querySelectorAll("text")], used = new Set(), hit = new Map();
+  texts.forEach(el => { const p = findPart(el.textContent); if (p) { hit.set(el, p); used.add(p.name); } });
+  texts.forEach((el, i) => { if (hit.has(el) || i + 1 >= texts.length || hit.has(texts[i + 1])) return;
+    const p = findByMat(texts[i + 1].textContent, used); if (p) { hit.set(el, p); used.add(p.name); } });
+  texts.forEach(el => {
+    const p = hit.get(el); if (!p) return;
     el.classList.add("tappart"); el.dataset.part = p.name;
     const tt = document.createElementNS(NS, "title"); tt.textContent = "Tap to dig into the " + p.name + " later"; el.appendChild(tt);
     el.addEventListener("click", e => { e.stopPropagation(); unlock(); togglePick(p.name, p.material, curItem, ""); });
+  });
+  paintPicked();
+}
+// "The materials" screen: each material name (the white label) can be saved for a deeper dive too
+function markMaterials(g){
+  curMats = [];
+  g.querySelectorAll("text").forEach(el => {
+    const fill = String(el.getAttribute("fill") || "").toLowerCase(), name = el.textContent.trim();
+    if (!(fill === "#ffffff" || fill === "#fff" || fill === "white") || name.length < 3 || name.length > 30 || /^\d+$/.test(name)) return;
+    el.classList.add("tappart"); el.dataset.part = name;
+    if (!curMats.some(m => nrm(m.name) === nrm(name))) curMats.push({ name, material: "material" });
+    const tt = document.createElementNS(NS, "title"); tt.textContent = "Tap to dig into " + name + " later"; el.appendChild(tt);
+    el.addEventListener("click", e => { e.stopPropagation(); unlock(); togglePick(name, "material", curItem, ""); });
   });
   paintPicked();
 }
@@ -2033,16 +2061,20 @@ function paintPicked(){
   document.querySelectorAll("#svg text.tappart").forEach(el => el.classList.toggle("picked", pickIdx(el.dataset.part, curItem) >= 0));
   document.querySelectorAll("#pbRow button").forEach(b => { const on = pickIdx(b.dataset.part, curItem) >= 0; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); b.firstChild.textContent = (on ? "✓ " : "+ ") + b.dataset.part; });
 }
+let barMode = "parts", curMats = [];
 function renderPartsBar(){
   const row = $("pbRow"); row.innerHTML = "";
-  curParts.forEach(p => {
+  const list = barMode === "materials" && curMats.length ? curMats : curParts;
+  $("pbLabel").textContent = list === curMats ? "Tap a material to save it for a deeper dive:" : "Tap a part to save it for a deeper dive:";
+  list.forEach(p => {
     const b = document.createElement("button"); b.dataset.part = p.name;
     b.appendChild(document.createTextNode("+ " + p.name));
-    if (p.material) { const sm = document.createElement("small"); sm.textContent = p.material; b.appendChild(sm); }
+    if (p.material && p.material !== "material") { const sm = document.createElement("small"); sm.textContent = p.material; b.appendChild(sm); }
     b.onclick = () => { unlock(); togglePick(p.name, p.material, curItem, ""); };
     row.appendChild(b);
   });
-  $("partsbar").classList.toggle("hide", !curParts.length);
+  $("partsbar").classList.toggle("hide", !list.length);
+  paintPicked();
 }
 function renderPicks(){
   $("digCount").textContent = picks.length + (picks.length ? " of " + MAXP : "");
