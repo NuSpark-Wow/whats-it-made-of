@@ -405,7 +405,8 @@ const DIVE_TOOL = { name: "give_dive", description: "Deliver the deeper breakdow
     ok: { type: "boolean" }, title: { type: "string" }, overview: { type: "string" },
     materials: { type: "array", items: { type: "object", properties: { name: { type: "string" }, what: { type: "string" }, from: { type: "string" }, why: { type: "string" } } } },
     how_made: { type: "string" }, fun_fact: { type: "string" },
-    subparts: { type: "array", items: { type: "string" } }
+    subparts: { type: "array", items: { type: "string" } },
+    used_in: { type: "array", items: { type: "object", properties: { thing: { type: "string" }, how: { type: "string" } } } }
   }, required: ["ok", "materials"] } };
 const DIVE_LEVEL = {
   quick: "Simplified: plain, friendly words; explain any technical word right away.",
@@ -417,7 +418,8 @@ async function partDive(src, send) {
   const level = src.depth === "full" ? "full" : "quick";
   if (!item || !part) return send(400, { error: "empty" });
   if (HELP_WORDS.test(item + " " + part)) return send(200, { ok: false, materials: [], message: "Let's pick another part." }, true);
-  const user = `Thing: ${item}\nPart to break down: ${part}${parent ? ` (inside the ${parent})` : ""}${mat ? `\nMain material shown on screen: ${mat}` : ""}\nLevel: ${DIVE_LEVEL[level]}`;
+  const isMat = /^material$/i.test(mat);
+  const user = `Thing: ${item}\n${isMat ? "Material" : "Part"} to break down: ${part}${parent ? ` (inside the ${parent})` : ""}${mat && !isMat ? `\nMain material shown on screen: ${mat}` : ""}${isMat ? "\nThis is a MATERIAL, so fill used_in." : ""}\nLevel: ${DIVE_LEVEL[level]}`;
   try {
     const j = await withRetry(() => callTool(
       `You are the materials expert for "What's It Made Of?". A visitor tapped one part of a thing to dig deeper into what THAT PART is made of. Write a short, accurate breakdown of just that part:
@@ -427,6 +429,7 @@ async function partDive(src, send) {
 - "how_made": 2-4 sentences on how the part is made, in order.
 - "fun_fact": one surprising, true fact about this part's materials (1 sentence).
 - "subparts": 0-4 smaller pieces inside this part that could be broken down next (short names), or [] if it is basically one material.
+- "used_in": ONLY when the thing tapped is a MATERIAL (a metal, mineral, plastic, fiber, chemical, wood, glass and so on, not a part): exactly 6 or exactly 8 OTHER everyday or surprising things made with it, beyond the thing named above, each with "thing" (1-4 words, generic names, no brands) and "how" (one short sentence on what the material does there). Mix everyday items with a few surprising ones. For a part that is not a material, return [].
 Well-established facts only; say so when it varies by maker. If the exact recipe is a company secret, say that instead of guessing. Never give make-it-yourself steps for anything hazardous. If the part or thing is not appropriate for a general-audience education site (weapons, drugs, explosives, sexual), set ok to false and materials to []. Plain text, no markdown. Always respond by calling the give_dive tool.`,
       DIVE_TOOL, user, 1800, x => Array.isArray(x.materials), CHECK_MODEL), 20000);
     if (!j.ok || !j.materials.length) return send(200, { ok: false, materials: [], message: "That part can't be broken down here. Try another one." }, true);
@@ -434,7 +437,8 @@ Well-established facts only; say so when it varies by maker. If the exact recipe
       ok: true, title: clip(j.title, 60) || ("Inside the " + part), overview: clip(j.overview, 500),
       materials: j.materials.slice(0, 5).map(m => ({ name: clip(m.name, 50), what: clip(m.what, 300), from: clip(m.from, 300), why: clip(m.why, 300) })).filter(m => m.name),
       how_made: clip(j.how_made, 700), fun_fact: clip(j.fun_fact, 300),
-      subparts: (Array.isArray(j.subparts) ? j.subparts : []).map(x => clip(x, 40)).filter(Boolean).slice(0, 4)
+      subparts: (Array.isArray(j.subparts) ? j.subparts : []).map(x => clip(x, 40)).filter(Boolean).slice(0, 4),
+      used_in: (Array.isArray(j.used_in) ? j.used_in : []).map(u => ({ thing: clip(u && u.thing, 40), how: clip(u && u.how, 200) })).filter(u => u.thing).slice(0, 8).filter((u, i, arr) => arr.length % 2 === 0 || i < arr.length - 1)
     };
     return send(200, out, true);
   } catch (e) { return send(500, { error: "oops", reason: errorCode(e) }); }
