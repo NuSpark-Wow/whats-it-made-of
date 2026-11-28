@@ -473,6 +473,16 @@ button{font-family:inherit;cursor:pointer}
 .bico svg{width:52px;height:52px;display:block;background:var(--clay-lt);border-radius:50%;padding:6px}
 .bico:hover,.bico.on{border-color:var(--accent);box-shadow:0 0 0 2px rgba(168,70,31,.18)}
 @media (max-width:760px){.banner{grid-template-columns:repeat(4,minmax(0,1fr))}.bico{font-size:12.5px}.bico svg{width:44px;height:44px}}
+
+.digmsg{max-height:0;overflow:hidden;background:#a7e3b5;color:#1f3d2a;font-weight:800;font-size:14px;line-height:1.35;padding:0 12px;transition:max-height .25s,padding .25s}
+.digmsg.on{max-height:90px;padding:9px 12px}
+.digmsg.bad{background:#ffd9cc;color:#7a2f12}
+.digside.flash{animation:digflash .9s ease-out}
+@keyframes digflash{0%{box-shadow:0 0 0 0 rgba(233,185,143,.9)}100%{box-shadow:0 0 0 12px rgba(233,185,143,0)}}
+.termrow .termadd{border:1px solid var(--accent);background:#fff7f0;color:var(--accent-d);border-radius:999px;padding:3px 10px;font-weight:700;font-size:13px;margin-left:4px;min-height:30px;vertical-align:middle}
+.termrow .termadd.on{background:#a7e3b5;border-color:#3f7d4f;color:#1f3d2a}
+.termhint{font-size:13px !important;color:var(--soft);margin-top:4px !important}
+@media (prefers-reduced-motion:reduce){.digside.flash{animation:none}}
 </style>
 <script>window.va = window.va || function () { (window.vaq = window.vaq || []).push(arguments); };</script>
 <script defer src="/_vercel/insights/script.js"></script>
@@ -542,6 +552,7 @@ button{font-family:inherit;cursor:pointer}
     </div>
     <aside class="digside" id="digside" aria-label="Dig Into Later">
       <button class="dighead" id="digHead" aria-expanded="true"><span>🔍 Dig Into Later</span><b class="digcount" id="digCount">0</b></button>
+      <div class="digmsg" id="digMsg" aria-live="polite"></div>
       <div class="digbody" id="digBody">
         <p class="digempty" id="digEmpty">Tap any underlined name on the screen, or a button under the screen, to save it here. You'll break them down at the end.</p>
         <ul class="diglist" id="digList"></ul>
@@ -1350,7 +1361,10 @@ function render(opts){
   ["side","termsCard","imgCard","factCard","mythCard","whereCard","brokeCard","deepCard"].forEach(id => $(id).classList.add("hide"));
   if (isLec) {
     const tb = $("terms"); tb.innerHTML = "";
-    (L.terms || []).forEach(x => { if (!x || !x.word) return; const d = document.createElement("div"); d.innerHTML = "<b></b>: <span></span>"; d.querySelector("b").textContent = x.word; d.querySelector("span").textContent = x.meaning || ""; tb.appendChild(d); });
+    (L.terms || []).forEach(x => { if (!x || !x.word) return; const d = document.createElement("div"); d.className = "termrow"; d.innerHTML = "<b></b>: <span></span> "; d.querySelector("b").textContent = x.word; d.querySelector("span").textContent = x.meaning || "";
+      const add = document.createElement("button"); add.className = "termadd"; add.dataset.part = x.word; add.textContent = "+ Dig in"; add.setAttribute("aria-label", "Save " + x.word + " for a deeper dive");
+      add.onclick = () => { unlock(); togglePick(x.word, "key word", curItem, ""); }; d.appendChild(add); tb.appendChild(d); });
+    if (tb.children.length) { const h = document.createElement("p"); h.className = "termhint"; h.textContent = "Tap + Dig in to save a word for a deeper dive at the end."; tb.appendChild(h); }
     if (tb.children.length) { $("termsCard").classList.remove("hide"); $("side").classList.remove("hide"); }
     if (L.surprising) { $("fact").textContent = L.surprising; $("factCard").classList.remove("hide"); $("side").classList.remove("hide"); }
     if (Array.isArray(L.where_found) && L.where_found.length) { $("whereList").innerHTML = ""; L.where_found.slice(0, 3).forEach(x => { const li = document.createElement("li"); li.textContent = String(x); $("whereList").appendChild(li); }); $("whereCard").classList.remove("hide"); $("side").classList.remove("hide"); }
@@ -2035,9 +2049,13 @@ function markParts(g){
 // "The materials" screen: each material name (the white label) can be saved for a deeper dive too
 function markMaterials(g){
   curMats = [];
-  g.querySelectorAll("text").forEach(el => {
-    const fill = String(el.getAttribute("fill") || "").toLowerCase(), name = el.textContent.trim();
-    if (!(fill === "#ffffff" || fill === "#fff" || fill === "white") || name.length < 3 || name.length > 30 || /^\d+$/.test(name)) return;
+  // the material name is the UPPER line of each name + property pair (whatever color the drawing used)
+  const texts = [...g.querySelectorAll("text")], num = (el, k) => parseFloat(el.getAttribute(k)) || 0;
+  const isUpper = el => texts.some(o => o !== el && Math.abs(num(o, "x") - num(el, "x")) < 30 && num(o, "y") - num(el, "y") > 12 && num(o, "y") - num(el, "y") < 70);
+  const isLower = el => texts.some(o => o !== el && Math.abs(num(o, "x") - num(el, "x")) < 30 && num(el, "y") - num(o, "y") > 12 && num(el, "y") - num(o, "y") < 70);
+  texts.forEach(el => {
+    const name = el.textContent.trim();
+    if (!(isUpper(el) && !isLower(el)) || name.length < 3 || name.length > 30 || /^\d+$/.test(name)) return;
     el.classList.add("tappart"); el.dataset.part = name;
     if (!curMats.some(m => nrm(m.name) === nrm(name))) curMats.push({ name, material: "material" });
     const tt = document.createElementNS(NS, "title"); tt.textContent = "Tap to dig into " + name + " later"; el.appendChild(tt);
@@ -2046,18 +2064,26 @@ function markMaterials(g){
   paintPicked();
 }
 function pickIdx(part, item){ return picks.findIndex(x => nrm(x.part) === nrm(part) && nrm(x.item) === nrm(item)); }
+let digMsgT = 0;
+function digSay(msg, bad){
+  const m = $("digMsg"); m.textContent = msg; m.classList.toggle("bad", !!bad); m.classList.add("on");
+  const side = $("digside"); side.classList.remove("flash"); void side.offsetWidth; side.classList.add("flash");
+  if (window.innerWidth <= 900 && $("digBody").classList.contains("closed")) { $("digBody").classList.remove("closed"); $("digHead").setAttribute("aria-expanded", "true"); }
+  clearTimeout(digMsgT); digMsgT = setTimeout(() => m.classList.remove("on"), 3500);
+}
 function togglePick(part, mat, item, parent){
   const i = pickIdx(part, item);
-  if (i >= 0) { picks.splice(i, 1); toast("Removed " + part + " from Dig Into Later."); }
+  if (i >= 0) { picks.splice(i, 1); digSay("Removed " + part); }
   else {
-    if (picks.length >= MAXP) { toast("Your list holds " + MAXP + " parts. Break some down or remove one first."); return; }
+    if (picks.length >= MAXP) { digSay("Your list is full (" + MAXP + "). Remove one first.", true); return; }
     picks.push({ part, mat: mat || "", item: item || curItem, parent: parent || "", dive: null, busy: false, err: "" });
-    toast("Saved " + part + " for a deeper dive.");
+    digSay("✓ Saved " + part + ". It's waiting at the end of the report.");
     track("dig_pick", { part: String(part).slice(0, 40), item: String(item || curItem).slice(0, 60) });
   }
   renderPicks();
 }
 function paintPicked(){
+  document.querySelectorAll(".termadd").forEach(b => { const on = pickIdx(b.dataset.part, curItem) >= 0; b.classList.toggle("on", on); b.textContent = on ? "✓ Saved" : "+ Dig in"; });
   document.querySelectorAll("#svg text.tappart").forEach(el => el.classList.toggle("picked", pickIdx(el.dataset.part, curItem) >= 0));
   document.querySelectorAll("#pbRow button").forEach(b => { const on = pickIdx(b.dataset.part, curItem) >= 0; b.classList.toggle("on", on); b.setAttribute("aria-pressed", on ? "true" : "false"); b.firstChild.textContent = (on ? "✓ " : "+ ") + b.dataset.part; });
 }
