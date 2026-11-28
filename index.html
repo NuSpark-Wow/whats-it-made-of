@@ -151,7 +151,7 @@ button{font-family:inherit;cursor:pointer}
 .topics .th{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap;margin-bottom:12px}
 .topics .th b{font-size:18px}
 .topics .th span{font-family:'JetBrains Mono',monospace;font-size:12.5px;color:var(--soft)}
-.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.tiles{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
 .tile{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;min-height:68px;padding:11px 13px;border-radius:10px;background:var(--card);color:var(--ink);border:1px solid var(--line);font-weight:600;font-size:15px;line-height:1.3}
 .tile .n{font-family:'JetBrains Mono',monospace;font-size:12px;color:var(--soft);font-weight:500}
 .tile:hover{border-color:var(--accent)}
@@ -675,7 +675,9 @@ const TOPICS = [
 ["Clothing", ["What is a pair of jeans made of?", "What is a cotton T-shirt made of?", "What is a wool sweater made of?", "What is a leather belt made of?", "What is a rain jacket made of?", "What is a nylon stockings made of?", "What is a button made of?", "What is a zipper made of?"]],
 ["Around the House", ["What is a brick made of?", "What is concrete made of?", "What is carpet made of?", "What is a mattress made of?", "What is a can of paint made of?", "What is drywall made of?", "What is a window made of?", "What is a nonstick pan made of?"]],
 ["Toys & Fun", ["What is a modeling dough made of?", "What is a building bricks made of?", "What is slime made of?", "What is a balloon made of?", "What is a marble made of?", "What is sidewalk chalk made of?", "What is a yo-yo made of?", "What is a kite made of?"]],
-["Big Things", ["What is a car tire made of?", "What is an airplane made of?", "What is a bridge made of?", "What is a skyscraper made of?", "What is a glass bottle made of?", "What is a plastic bottle made of?", "What is a coin made of?", "What is a dollar bill made of?"]]
+["On You", ["What is a house key made of?", "What is a pair of eyeglasses made of?", "What is a wristwatch made of?", "What is a credit card made of?", "What is a dollar bill made of?", "What is lipstick made of?", "What is sunscreen made of?", "What is a gold ring made of?"]],
+["Getting Around", ["What is a bicycle made of?", "What is a car tire made of?", "What is a car airbag made of?", "What is an electric car made of?", "What is a jet airliner made of?", "What is a skateboard made of?", "What is a spacesuit made of?", "What is a Mars rover made of?"]],
+["Big Builds", ["What is a bridge made of?", "What is a skyscraper made of?", "What is a dam made of?", "What is a ship lock made of?", "What is a tunnel made of?", "What is a stadium made of?", "What is a wind turbine made of?", "What is a train track made of?"]]
 ];
 
 let lesson = null, busy = false, followUp = "", reqId = 0, lastQuestion = "", figs = [];
@@ -700,7 +702,8 @@ function toast(msg){ const el = $("toast"); el.textContent = msg; el.classList.a
 // Option 2: pick a topic, then tap a starter question (6 at a time, "Show me 6 more" writes fresh ones)
 let topicSel = -1, ownText = "";
 let pickedQ = "";
-const OWN_EX = ["a stapler", "a Twinkie", "a hockey stick", "an iPhone", "a swimsuit", "a light switch", "Play-Doh", "a train track"];
+const OWN_EX = ["a stapler", "a Twinkie", "a hockey stick", "an iPhone", "a swimsuit", "a light switch", "Play-Doh", "a phone case", "a school bus", "the Golden Gate Bridge"];
+const CAT_LABEL = { "On You": "On You: body, purse and pockets" };
 const qSets = {}, qIdx = {};   // topic key -> list of 6-question sets already shown
 function curKey(){ if (topicSel < 0) return ""; return TOPICS[topicSel][1].length ? TOPICS[topicSel][0] : (ownText ? "own:" + ownText.toLowerCase() : ""); }
 function renderStarters(){
@@ -740,7 +743,7 @@ function renderStarters(){
     if (!ownText) return;
   } else box.appendChild(wrap);
   const key = curKey(), label = isOwn ? ownText : TOPICS[topicSel][0];
-  const ql = document.createElement("div"); ql.className = "ql"; ql.textContent = "Take apart · " + label; wrap.appendChild(ql);
+  const ql = document.createElement("div"); ql.className = "ql"; ql.textContent = "Take apart · " + (CAT_LABEL[label] || label); wrap.appendChild(ql);
   const row = document.createElement("div"); row.className = "qrow"; row.id = "qrow"; wrap.appendChild(row);
   const more = document.createElement("button"); more.className = "qmore"; more.textContent = "🔄 Show me 8 more"; more.onclick = () => { unlock(); moreQs(key, label); };
   wrap.appendChild(more);
@@ -770,7 +773,7 @@ async function moreQs(key, label){
   const row = $("qrow"); if (row) row.innerHTML = '<div class="qwait">Finding more things to take apart in ' + label.replace(/[<>&]/g, "") + '…</div>';
   const skip = sets.flat().join(" | ");
   try {
-    const r = await fetch("/api/ask?part=starters&topic=" + encodeURIComponent(label) + "&skip=" + encodeURIComponent(skip));
+    const r = await fetch("/api/ask?part=starters&topic=" + encodeURIComponent(CAT_LABEL[label] || label) + "&skip=" + encodeURIComponent(skip));
     const d = await r.json();
     if (!r.ok || !Array.isArray(d.questions) || !d.questions.length) throw new Error(d.message || "");
     sets.push(d.questions.slice(0, 8)); qIdx[key] = sets.length - 1; paintQs(key);
