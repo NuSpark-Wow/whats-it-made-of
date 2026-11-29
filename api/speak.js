@@ -3,7 +3,7 @@
 // Optional: ELEVENLABS_VOICE_ID (Man) and ELEVENLABS_VOICE_ID_WOMAN (Woman) to swap in different voices
 // Only the lecturer's own words are sent here. No visitor audio ever reaches this server.
 
-const DEFAULT_MAN = "MlIxnl4hUPbFzWffsZ76";   // Louis - Friendly Instructor
+const DEFAULT_MAN = "eVbXsk380msCd98VvvmQ";   // Brady
 const DEFAULT_WOMAN = "c1uwEpPUcC16tq1udqxk"; // Harper Lawson - Confident, matter-of-fact
 const cache = new Map(); // repeat answers don't cost twice (resets when the server sleeps)
 
