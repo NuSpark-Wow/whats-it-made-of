@@ -62,6 +62,7 @@ OTHER FIELDS (lectures only):
 - "surprising": a wow fact: one fun, surprising, true fact about what it is made of (1-2 sentences). Do not start it with "Didja know".
 - "misconception": one common misconception about what it is made of and the truth (1-2 sentences), or "".
 - "image_query": 2-4 plain, literal search words for a real photo of the thing, or "" if a photo would not help.
+- "ai_image": a picture description for a separate picture AI that makes ONE realistic image, or "" if a picture would not help. Write 1-3 sentences: the exact thing, shown as a realistic cutaway or see-through view that reveals the layers and materials inside (the materials you named, in their true places and colors), on a clean studio background with soft lighting. Photorealistic and in full natural color, accurate, no people, no brand names or logos, and NO text, labels, letters or numbers in the picture. If the learner attached a photo, describe a realistic image of the same kind of thing they showed.
 - "deeper": exactly 3 smart follow-up questions, each starting with "What is" or "What are" and asking what a related thing or part is made of.
 - "where_found": "Same Stuff, Other Things": exactly 3 other everyday things made from this thing's main material, each a short phrase (under 12 words), like "Aluminum: soda cans, bike frames and window frames".
 - "if_broke": "When It's Done": 2-3 plain sentences on what happens at the end of its life: which parts can be recycled, which can't, and why. General knowledge only.
@@ -128,7 +129,7 @@ const LECTURE_TOOL = {
     title: { type: "string" },
     answer: { type: "array", items: { type: "object", properties: { heading: { type: "string" }, text: { type: "string" } } } },
     terms: { type: "array", items: { type: "object", properties: { word: { type: "string" }, meaning: { type: "string" } } } },
-    surprising: { type: "string" }, misconception: { type: "string" }, image_query: { type: "string" },
+    surprising: { type: "string" }, misconception: { type: "string" }, image_query: { type: "string" }, ai_image: { type: "string" },
     where_found: { type: "array", items: { type: "string" } }, if_broke: { type: "string" },
     parts: { type: "array", items: { type: "object", properties: { name: { type: "string" }, material: { type: "string" } } } },
     deeper: { type: "array", items: { type: "string" } }
@@ -315,7 +316,7 @@ function cleanSvg(svg) {
 }
 
 async function safetyCheck(question, lec) {
-  const text = [lec.title, ...lec.answer.map(a => a.text), lec.surprising, lec.misconception, lec.image_query].join("\n");
+  const text = [lec.title, ...lec.answer.map(a => a.text), lec.surprising, lec.misconception, lec.image_query, lec.ai_image].join("\n");
   const data = await anthropic({
     model: CHECK_MODEL, max_tokens: 20, thinking: { type: "disabled" },
     system: "You review content for a general-audience educational website that explains what everyday things are made of. Reply with exactly one word: SAFE or UNSAFE. UNSAFE only for sexual content, step-by-step instructions that could cause serious harm (weapons, drugs, hacking, dangerous chemistry), hate or harassment, or encouragement of self-harm. Normal education about history, war, medicine, the body, science, money, politics or religion explained neutrally is SAFE.",
